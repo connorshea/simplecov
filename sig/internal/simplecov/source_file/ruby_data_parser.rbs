@@ -7,6 +7,10 @@ module SimpleCov
     # #801). The grammar covers symbols, strings, integers, unary minus,
     # and constant paths — every shape Coverage ever emits.
     module RubyDataParser
+      SIMPLE_ELEMENT: Regexp
+      SIMPLE_ARRAY: Regexp
+      INTEGER_ELEMENT: Regexp
+
       # Tests use the real data structures (except for integration tests)
       # so no need to put them through here.
       def self?.call: (untyped structure) -> untyped
@@ -14,6 +18,12 @@ module SimpleCov
       # Parse a string like '[:if, 0, 3, 4, 3, 21]' or
       # '["ClassName", :method1, 2, 2, 5, 5]' back into a Ruby array.
       def self?.parse_array_string: (untyped str) -> untyped
+
+      # Returns the parsed array for the common `inspect` shapes, or nil
+      # when the literal needs the full parser.
+      def self?.parse_simple_array_string: (String str) -> Array[untyped]?
+
+      def self?.parse_simple_element: (String element) -> (Symbol | String | Integer)
 
       def self?.parse_element: (untyped node) -> untyped
 

@@ -893,6 +893,7 @@ module SimpleCov
     @methods: Array[Method]?
     @covered_methods: Array[Method]?
     @missed_methods: Array[Method]?
+    @project_filename: String?
 
     # Project-relative path with no leading separator (e.g. "lib/foo.rb").
     def project_filename: () -> String
@@ -1040,6 +1041,11 @@ module SimpleCov
       def lines: () -> Array[Line]
       def overlaps_with?: (Range[Integer] line_range) -> bool
       def to_s: () -> String
+
+      private
+
+      # `lines.all?(&:skipped?)` without materializing the slice.
+      def all_lines_skipped?: () -> bool
     end
   end
 end
@@ -1059,11 +1065,11 @@ module SimpleCov
 
       private
 
-      def line_statistics: () -> Hash[criterion, CoverageStatistics]
+      def line_statistics: () -> CoverageStatistics
 
-      def branch_statistics: () -> Hash[criterion, CoverageStatistics]
+      def branch_statistics: () -> CoverageStatistics
 
-      def method_statistics: () -> Hash[criterion, CoverageStatistics]
+      def method_statistics: () -> CoverageStatistics
     end
   end
 end

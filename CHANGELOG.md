@@ -1,6 +1,10 @@
 Unreleased
 ==========
 
+## Enhancements
+* Merging resultsets is substantially cheaper. Branch and method keys arrive from a `.resultset.json` as their stringified `inspect` form and were parsed back with `Ripper.sexp`, once per key per result file — around 65 objects allocated for what is almost always a flat list of symbols and integers. Those common shapes are now scanned directly, with anything unusual (operator method names, escaped strings) still falling back to the full parser. Merging two resultsets for a ~100 file project allocates roughly 75% fewer objects and runs about 2.5x faster; the saving scales with the number of result files, so parallel test suites and `SimpleCov.collate` benefit most.
+* Building a report allocates less on the way there. Scanning a file for `# :nocov:` markers no longer allocates a `[line, index]` pair for every line of every file in the project, `SourceFile#project_filename` is memoized rather than rebuilt for each configured filter, cover matcher and group, and per-file statistics, method skip checks, and the branch/method builders no longer construct intermediate collections they immediately discard. There is no behavior change and no measurable difference in report wall-clock time, just less garbage for the GC.
+
 ## Bugfixes
 * `SimpleCov.formatter` and `SimpleCov.formatters` now accept formatter instances in addition to formatter classes, so constructor options can actually be passed — most notably `SimpleCov::Formatter::HTMLFormatter.new(silent: true)` to suppress the "Coverage report generated" status line. Previously SimpleCov unconditionally called `.new` on whatever was configured, so passing an instance crashed with `NoMethodError` at report time. See #1240.
 

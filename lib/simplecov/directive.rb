@@ -71,11 +71,15 @@ module SimpleCov
     # string literals or heredocs are skipped because Ripper.lex doesn't tag
     # them as :on_comment tokens.
     def self.directives_in(lines)
-      return [] unless source_might_contain_directive?(lines)
+      directives = [] #: Array[Directive]
+      return directives unless source_might_contain_directive?(lines)
 
-      comments_in(lines).filter_map do |line_number, column, text|
-        parse_comment(lines, line_number, column, text)
+      each_comment_in(lines) do |line_number, column, text|
+        directive = parse_comment(lines, line_number, column, text)
+        directives << directive if directive
       end
+
+      directives
     end
 
     # Cheap pre-check so we don't tokenize files that obviously can't contain
@@ -122,17 +126,26 @@ module SimpleCov
       false # simplecov:disable — defensive guard for invalid byte sequences
     end
 
-    def self.comments_in(lines)
-      source = lines.map { |line| line.end_with?("\n") ? line : "#{line}\n" }.join
-      Ripper.lex(source).filter_map do |(line_number, column), type, text|
-        [line_number, column, text] if type == :on_comment
+    # Yields `(line_number, column, text)` for every comment token in the
+    # source. Yielding rather than returning triples avoids building an
+    # Array per comment (and the list holding them) just to hand each one
+    # straight to `parse_comment`.
+    def self.each_comment_in(lines)
+      tokens = lex(lines)
+      tokens.each do |(line_number, column), type, text|
+        yield(line_number, column, text) if type == :on_comment
       end
+    end
+
+    def self.lex(lines)
+      source = lines.map { |line| line.end_with?("\n") ? line : "#{line}\n" }.join
+      Ripper.lex(source)
     rescue ArgumentError, EncodingError
       [] # simplecov:disable — Ripper.lex can raise on invalid byte sequences
     end
 
     private_class_method :directives_in, :source_might_contain_directive?,
-                         :parse_comment, :parse_categories, :inline?, :comments_in
+                         :parse_comment, :parse_categories, :inline?, :each_comment_in, :lex
 
     def initialize(line_number:, mode:, categories:, inline:)
       @line_number = line_number

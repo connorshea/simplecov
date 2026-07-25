@@ -14,11 +14,15 @@ module SimpleCov
       def call
         none = {} #: Hash[untyped, Integer]
         raw_methods = @source_file.coverage_data.fetch("methods", none)
-        methods = raw_methods.filter_map do |info, hit_count|
+        methods = [] #: Array[SourceFile::Method]
+        # `each` rather than `filter_map`: walking a Hash through an
+        # Enumerable method packs every entry into a throwaway
+        # `[key, value]` Array first.
+        raw_methods.each do |info, hit_count|
           info = RubyDataParser.call(info)
           next if eval_generated_to_ignore?(info)
 
-          SourceFile::Method.new(@source_file, info, hit_count)
+          methods << SourceFile::Method.new(@source_file, info, hit_count)
         end
 
         process_skipped(methods)

@@ -46,19 +46,26 @@ module SimpleCov
     private
 
       def build_nocov_chunks
-        no_cov_lines = @src.map.with_index(1).select { |line_src, _index| LinesClassifier.no_cov_line?(line_src) }
+        # Collecting line numbers with `each_with_index` rather than
+        # selecting over a `map.with_index` enumerator keeps this from
+        # allocating a `[line, index]` pair for every line of every file
+        # in the project — nocov markers are rare, so almost all of those
+        # pairs were built only to be discarded.
+        nocov_line_numbers = [] #: Array[Integer]
+        @src.each_with_index do |line_src, index|
+          nocov_line_numbers << (index + 1) if LinesClassifier.no_cov_line?(line_src)
+        end
 
-        warn_nocov_deprecation(no_cov_lines.first.last) if no_cov_lines.any?
+        first_line_number = nocov_line_numbers.first
+        warn_nocov_deprecation(first_line_number) if first_line_number
 
         # If we have an uneven number of nocovs we assume they go to the
         # end of the file, the source doesn't really matter. Can't deal
         # with this within the each_slice due to differing behavior in
         # JRuby: jruby/jruby#6048
-        no_cov_lines << ["", @src.size] if no_cov_lines.size.odd?
+        nocov_line_numbers << @src.size if nocov_line_numbers.size.odd?
 
-        no_cov_lines.each_slice(2).map do |(_line_src_start, index_start), (_line_src_end, index_end)|
-          index_start..index_end
-        end
+        nocov_line_numbers.each_slice(2).map { |index_start, index_end| index_start..index_end }
       end
 
       # Emit a one-time-per-file deprecation warning pointing the user

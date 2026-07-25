@@ -30,9 +30,12 @@ module SimpleCov
       @loaded = loaded
     end
 
-    # The path to this source file relative to the projects directory
+    # The path to this source file relative to the projects directory.
+    # Memoized because every configured filter, cover matcher and group
+    # asks each source file for it, and each call otherwise rebuilds the
+    # same String twice over.
     def project_filename
-      @filename.delete_prefix(SimpleCov.root).sub(%r{\A[/\\]}, "")
+      @project_filename ||= @filename.delete_prefix(SimpleCov.root).sub(%r{\A[/\\]}, "")
     end
 
     # The source code for this file. Aliased as :source.

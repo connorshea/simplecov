@@ -11,6 +11,22 @@ module SimpleCov
     # #801). The grammar covers symbols, strings, integers, unary minus,
     # and constant paths — every shape Coverage ever emits.
     module RubyDataParser
+      # An element of the `inspect` output Coverage keys round-trip
+      # through: a plain symbol, an integer, an escape-free
+      # double-quoted string, a constant path (which `inspect` writes
+      # unquoted), or an escape-free `#<Class:Foo>` receiver — which the
+      # parser below treats as an opaque string anyway. Deliberately
+      # narrow: anything it doesn't cover, such as an operator method
+      # name or an escaped string, falls back to the full Ripper parse.
+      # The quoted-string alternative precedes the two unquoted ones so
+      # that a literal `"#<Class:Foo>"` string stays a string.
+      SIMPLE_ELEMENT = /:[A-Za-z_]\w*[?!=]?|-?\d+|"[^"\\]*"|\#<[^>"\\]*>|[A-Z]\w*(?:::[A-Z]\w*)*/
+      # A whole array literal built exclusively from those elements,
+      # separated the way `Array#inspect` separates them.
+      SIMPLE_ARRAY = /\A\[(?:#{SIMPLE_ELEMENT}(?:, #{SIMPLE_ELEMENT})*)?\]\z/
+      INTEGER_ELEMENT = /\A-?\d/
+      private_constant :SIMPLE_ELEMENT, :SIMPLE_ARRAY, :INTEGER_ELEMENT
+
     module_function
 
       # Tests use the real data structures (except for integration tests)
@@ -24,6 +40,14 @@ module SimpleCov
       # Parse a string like '[:if, 0, 3, 4, 3, 21]' or
       # '["ClassName", :method1, 2, 2, 5, 5]' back into a Ruby array.
       def parse_array_string(str)
+        # Nearly every key Coverage emits is a flat list of symbols,
+        # integers and plain strings, which is far cheaper to scan
+        # directly than to hand to Ripper — a merge of JSON resultsets
+        # parses one key per branch and method, per result file, and a
+        # Ripper parse allocates dozens of nodes for each.
+        simple = parse_simple_array_string(str)
+        return simple if simple
+
         # Try plain Ripper first; only pre-quote `#<...>` inspect segments
         # if the input isn't already valid Ruby (otherwise we corrupt
         # `"#<Class:Foo>"` strings that *are* valid Ruby literals — exactly
@@ -35,6 +59,32 @@ module SimpleCov
         raise ArgumentError, "expected array literal: #{str.inspect}" unless array_node && array_node[0] == :array
 
         Array(array_node[1]).map { |element| parse_element(element) }
+      end
+
+      # Returns the parsed array for the common `inspect` shapes, or nil
+      # when the literal needs the full parser. Scanning is safe once the
+      # whole string has matched `SIMPLE_ARRAY`: the string alternative is
+      # the only one that can match at an opening quote, so a comma or
+      # digit inside a quoted element is consumed as part of it.
+      def parse_simple_array_string(str)
+        return nil unless SIMPLE_ARRAY.match?(str)
+
+        # `scan` is typed as possibly returning capture-group Arrays; this
+        # pattern has no capture groups, so every element is a String.
+        elements = _ = str.scan(SIMPLE_ELEMENT)
+        elements.map { |element| parse_simple_element(element) }
+      end
+
+      # `start_with?` and `match?` are used in place of slicing off the
+      # first character, so dispatching costs no allocation of its own.
+      def parse_simple_element(element)
+        return element.delete_prefix(":").to_sym if element.start_with?(":")
+        return element.delete_prefix('"').delete_suffix('"') if element.start_with?('"')
+
+        # Either an integer, or a constant path / `#<Class:Foo>` receiver,
+        # both of which parse to their own text — the same String the
+        # Ripper path builds for them.
+        INTEGER_ELEMENT.match?(element) ? element.to_i : element
       end
 
       def parse_element(node)
@@ -71,8 +121,12 @@ module SimpleCov
       end
 
       # Undo the same backslash-prefix escapes the previous hand-rolled
-      # parser undid: `\X` → `X` for any X.
+      # parser undid: `\X` → `X` for any X. Escapes are rare, and `gsub`
+      # allocates a MatchData plus a copy even when nothing matches, so
+      # skip it for the common unescaped string.
       def unescape_ruby(raw)
+        return raw unless raw.include?("\\")
+
         raw.gsub(/\\(.)/) { ::Regexp.last_match(1) }
       end
 

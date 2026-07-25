@@ -25,7 +25,7 @@ module SimpleCov
       # opted in via `SimpleCov.ignore_branches :eval_generated`. See #1046.
       def eval_generated_condition_to_ignore?: (untyped condition) -> (false | untyped)
 
-      def build_branches_from: (untyped condition, untyped branches) -> untyped
+      def collect_branches_from: (untyped condition, untyped branches, untyped collected) -> untyped
 
       def build_branch: (untyped branch_data, untyped hit_count, untyped condition_range) -> (nil | untyped)
 
@@ -43,7 +43,7 @@ module SimpleCov
       # `return if cond` where the synthetic else inherits the full range.
       # Only consulted when the user has opted in via
       # `SimpleCov.ignore_branches :implicit_else`. See #1033.
-      def implicit_else_to_ignore?: (untyped type, untyped branch_range, untyped condition_range) -> (false | untyped)
+      def implicit_else_to_ignore?: (untyped branch_data, untyped condition_range) -> (false | untyped)
 
       def process_skipped: (untyped branches) -> untyped
     end

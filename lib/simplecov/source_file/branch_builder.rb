@@ -14,10 +14,15 @@ module SimpleCov
 
       def call
         coverage_branch_data = @source_file.coverage_data["branches"] || {}
-        branches = coverage_branch_data.flat_map do |condition, coverage_branches|
-          next [] if eval_generated_condition_to_ignore?(condition)
+        branches = [] #: Array[SourceFile::Branch]
+        # Collecting into one array rather than `flat_map`: walking a Hash
+        # through an Enumerable method packs every entry into a throwaway
+        # `[key, value]` Array, and `flat_map` builds another Array per
+        # condition on top of that.
+        coverage_branch_data.each do |condition, coverage_branches|
+          next if eval_generated_condition_to_ignore?(condition)
 
-          build_branches_from(condition, coverage_branches)
+          collect_branches_from(condition, coverage_branches, branches)
         end
 
         process_skipped(branches)
@@ -47,7 +52,7 @@ module SimpleCov
         !positions[:branches].include?(start_line)
       end
 
-      def build_branches_from(condition, branches)
+      def collect_branches_from(condition, branches, collected)
         # the format handed in from the coverage data is like this:
         #
         #     [:then, 4, 6, 6, 6, 10]
@@ -55,14 +60,16 @@ module SimpleCov
         # which is [type, id, start_line, start_col, end_line, end_col]
         _condition_type, _condition_id, *condition_range = RubyDataParser.call(condition)
 
-        branches.filter_map do |branch_data, hit_count|
-          build_branch(RubyDataParser.call(branch_data), hit_count, condition_range)
+        branches.each do |branch_data, hit_count|
+          branch = build_branch(RubyDataParser.call(branch_data), hit_count, condition_range)
+          collected << branch if branch
         end
       end
 
       def build_branch(branch_data, hit_count, condition_range)
-        type, _id, start_line, start_col, end_line, end_col = branch_data
-        return nil if implicit_else_to_ignore?(type, [start_line, start_col, end_line, end_col], condition_range)
+        return nil if implicit_else_to_ignore?(branch_data, condition_range)
+
+        type, _id, start_line, _start_col, end_line, _end_col = branch_data
 
         SourceFile::Branch.new(
           start_line: start_line,
@@ -87,11 +94,16 @@ module SimpleCov
       # `return if cond` where the synthetic else inherits the full range.
       # Only consulted when the user has opted in via
       # `SimpleCov.ignore_branches :implicit_else`. See #1033.
-      def implicit_else_to_ignore?(type, branch_range, condition_range)
-        return false unless type == :else
+      #
+      # The branch's range is sliced out of `branch_data` (which is
+      # `[type, id, start_line, start_col, end_line, end_col]`) only once
+      # both guards pass, so the common case compares nothing and
+      # allocates nothing.
+      def implicit_else_to_ignore?(branch_data, condition_range)
+        return false unless branch_data[0] == :else
         return false unless SimpleCov.ignored_branch?(:implicit_else)
 
-        branch_range == condition_range
+        branch_data[2..] == condition_range
       end
 
       def process_skipped(branches)

@@ -1315,6 +1315,32 @@ RSpec.describe SimpleCov::SourceFile do
       it "raises when the input isn't an array literal" do
         expect { described_class.parse_array_string("42") }.to raise_error(ArgumentError, /array literal/)
       end
+
+      # The shapes below are the ones the scanning fast path recognizes and
+      # the ones it hands back to the full Ripper parse. Both routes have to
+      # produce the same array, so they're asserted together.
+      {
+        "[]" => [],
+        "[:if, 0, 3, 4, 3, 21]" => [:if, 0, 3, 4, 3, 21],
+        "[:then, -1, 6, 6, 6, 10]" => [:then, -1, 6, 6, 6, 10],
+        '["Foo::Bar", :baz?, 2, 2, 5, 5]' => ["Foo::Bar", :baz?, 2, 2, 5, 5],
+        # `inspect` writes a Module receiver unquoted.
+        "[SimpleCov::CLI, :usage, 1, 2, 3, 4]" => ["SimpleCov::CLI", :usage, 1, 2, 3, 4],
+        "[#<Class:Foo>, :bar, 1, 2, 3, 4]" => ["#<Class:Foo>", :bar, 1, 2, 3, 4],
+        # A quoted element is one element even when it contains the
+        # separator or digits.
+        '["a, b 1, 2", :m, 1]' => ["a, b 1, 2", :m, 1],
+        # A `#<...>` sequence that really is a String stays a String.
+        '["#<Class:Foo>", :m, 1]' => ["#<Class:Foo>", :m, 1],
+        # Shapes that fall back to Ripper.
+        '["say \"hi\"", :m, 1]' => ['say "hi"', :m, 1],
+        "[Foo, :[], 1, 2, 3, 4]" => ["Foo", :[], 1, 2, 3, 4],
+        '["Foo", :"weird name", 1, 0, 3, 5]' => ["Foo", :"weird name", 1, 0, 3, 5]
+      }.each do |literal, expected|
+        it "parses #{literal}" do
+          expect(described_class.parse_array_string(literal)).to eq(expected)
+        end
+      end
     end
   end
 

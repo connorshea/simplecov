@@ -78,7 +78,11 @@ module SimpleCov
     # (e.g., `# prefix # simplecov:disable line`).
     def self.inline?: (untyped lines, untyped line_number, untyped column) -> untyped
 
-    def self.comments_in: (untyped lines) -> untyped
+    # Yields `(line_number, column, text)` for every comment token in the
+    # source.
+    def self.each_comment_in: (untyped lines) { (untyped, untyped, untyped) -> void } -> untyped
+
+    def self.lex: (untyped lines) -> untyped
 
     def initialize: (line_number: untyped, mode: untyped, categories: untyped, inline: untyped) -> void
 
